@@ -48,7 +48,7 @@
                         </button>
                     </div>
                 </div>
-                <div v-if="times.length > 1" class="mt-3">
+                <div v-if="times?.length > 1" class="mt-3">
                     <label class="form-label" for="time-encontrado">Times encontrados</label>
                     <select id="time-encontrado" v-model="timeId" class="form-select" @change="selecionarTime">
                         <option value="" disabled>Selecione um time</option>
@@ -62,17 +62,17 @@
                         @click="carregarCampeonatos">Tentar novamente</button>
                 </div>
                 <p v-if="aviso" class="alert alert-warning mt-3 mb-0" role="status">{{ aviso }}</p>
-                <p v-if="buscou && !times.length" class="mt-3 mb-0" role="status">Nenhum time encontrado.</p>
-                <p v-if="modo === 'championships' && catalogoVazio" class="mt-3 mb-0" role="status">
+                <p v-if="times?.length === 0" class="mt-3 mb-0" role="status">Nenhum time encontrado.</p>
+                <p v-if="modo === 'championships' && campeonatos?.length === 0" class="mt-3 mb-0" role="status">
                     Nenhum campeonato disponível.
                 </p>
             </form>
 
-            <MatchList v-if="consulta" :key="consulta.versao" :title="consulta.nome"
+            <TabelaPartidas v-if="consulta" :key="consulta.versao" :title="consulta.nome"
                 :endpoint="consulta.endpoint" :lista="consulta.lista" :favoritos="favoritos"
                 @favoritar="$refs.favoritos.abrir($event)" />
             <p v-else class="p-3 p-md-4 mb-0 text-secondary">
-                {{ times.length > 1 ? 'Selecione um time para ver as partidas.' : 'Use os filtros para consultar as partidas.' }}
+                {{ times?.length > 1 ? 'Selecione um time para ver as partidas.' : 'Use os filtros para consultar as partidas.' }}
             </p>
         </div>
         <FavoritosModal ref="favoritos" @atualizar="favoritos = $event" />
@@ -81,11 +81,11 @@
 
 <script>
 import axios from 'axios'
-import MatchList from '../components/MatchList.vue'
+import TabelaPartidas from '../components/TabelaPartidas.vue'
 import FavoritosModal from '../components/FavoritosModal.vue'
 
 export default {
-    components: { MatchList, FavoritosModal },
+    components: { TabelaPartidas, FavoritosModal },
     props: {
         modoInicial: { type: String, default: 'championships' },
     },
@@ -95,16 +95,13 @@ export default {
             favoritos: [],
             lista: 'fixtures',
             nome: '',
-            campeonatos: [],
+            campeonatos: null,
             campeonatoId: '',
-            times: [],
+            times: null,
             timeId: '',
             consulta: null,
             versao: 0,
-            listaDaBusca: 'fixtures',
             nomeBuscado: '',
-            catalogoVazio: false,
-            buscou: false,
             carregando: false,
             erro: '',
             aviso: '',
@@ -121,9 +118,8 @@ export default {
         trocarModo() {
             this.requisicao?.abort()
             this.consulta = null
-            this.times = []
+            this.times = null
             this.timeId = ''
-            this.buscou = false
             this.carregando = false
             this.erro = ''
             this.aviso = ''
@@ -148,17 +144,16 @@ export default {
             }
         },
         carregarCampeonatos() {
-            this.catalogoVazio = false
+            this.campeonatos = null
             return this.consultarCatalogo('/api/championships', 'Não foi possível carregar os campeonatos.', ({ data, meta }) => {
                 this.campeonatos = data
-                this.catalogoVazio = data.length === 0
                 if (!data.some(campeonato => campeonato.id === this.campeonatoId)) this.campeonatoId = ''
                 if (meta.stale) this.aviso = 'A lista de campeonatos pode estar desatualizada.'
             })
         },
         pesquisar() {
             if (this.modo === 'championships') {
-                const campeonato = this.campeonatos.find(item => item.id === this.campeonatoId)
+                const campeonato = this.campeonatos?.find(item => item.id === this.campeonatoId)
                 if (campeonato) this.exibirPartidas(campeonato, this.lista)
                 return
             }
@@ -168,26 +163,28 @@ export default {
                 return
             }
 
+            return this.buscarTimes()
+        },
+        buscarTimes() {
+            const lista = this.lista
+            const nome = this.nome
             this.consulta = null
-            this.buscou = false
-            this.times = []
+            this.times = null
             this.timeId = ''
-            this.listaDaBusca = this.lista
-            this.nomeBuscado = this.nome
 
             return this.consultarCatalogo('/api/teams/search', 'Não foi possível buscar os times. Tente novamente.',
                 ({ data, meta }) => {
+                    this.nomeBuscado = nome
                     this.times = data
-                    this.buscou = true
                     if (meta.partial) this.aviso = 'A busca consultou parte do catálogo ou usou dados desatualizados.'
                     if (data.length === 1) {
                         this.timeId = data[0].id
-                        this.exibirPartidas(data[0], this.listaDaBusca)
+                        this.exibirPartidas(data[0], lista)
                     }
-                }, { q: this.nome })
+                }, { q: nome })
         },
         selecionarTime() {
-            const time = this.times.find(item => item.id === this.timeId)
+            const time = this.times?.find(item => item.id === this.timeId)
             if (time) this.exibirPartidas(time, this.lista)
         },
         exibirPartidas(item, lista) {

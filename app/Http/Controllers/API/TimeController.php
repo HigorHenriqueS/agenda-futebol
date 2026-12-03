@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers\API;
 
-use App\FootballMatch;
-use App\Team;
+use App\Partida;
+use App\Time;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-class TeamController extends FootballController
+class TimeController extends FutebolController
 {
     public function buscar(Request $request): JsonResponse
     {
@@ -20,7 +20,7 @@ class TeamController extends FootballController
         $catalogo = $this->sincronizacao->sincronizarCatalogoDeTimes();
 
         return response()->json([
-            'data' => Team::whereKey($catalogo['ids'])->buscarPorNome($entrada['q'])->get(),
+            'data' => Time::whereKey($catalogo['ids'])->buscarPorNome($entrada['q'])->get(),
             'meta' => [
                 'stale' => $catalogo['stale'],
                 'partial' => $catalogo['partial'],
@@ -41,12 +41,12 @@ class TeamController extends FootballController
 
     private function partidas(string $id, bool $proximas): JsonResponse
     {
-        $time = Team::find($this->validarIdInterno($id));
+        $time = Time::find($this->validarIdInterno($id));
         abort_if($time === null, 404, 'Time não encontrado.');
 
         $pagina = $this->paginaDasPartidas();
         $dados_em_cache = $this->sincronizacao->sincronizarPartidasDoTime($time, ...$this->periodoDasPartidas());
 
-        return $this->responderComPartidas(FootballMatch::doTime($time->id), $dados_em_cache, $proximas, $pagina);
+        return $this->responderComPartidas(Partida::doTime($time->id), $dados_em_cache, $proximas, $pagina);
     }
 }

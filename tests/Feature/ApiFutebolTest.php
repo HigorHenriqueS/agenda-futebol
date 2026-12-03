@@ -2,21 +2,21 @@
 
 namespace Tests\Feature;
 
-use App\Championship;
-use App\Team;
+use App\Campeonato;
+use App\Time;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
-class FootballApiTest extends TestCase
+class ApiFutebolTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_an_empty_match_list_remains_available_when_the_provider_fails(): void
+    public function test_mantem_lista_vazia_disponivel_quando_o_provedor_falha(): void
     {
         config(['football.base_url' => 'https://football.example/v4', 'football.token' => 'token-de-teste']);
         $this->travelTo(now('UTC')->setDate(2026, 12, 2)->setTime(12, 0));
-        $campeonato = Championship::create(['id_externo' => 2021, 'nome' => 'Premier League']);
+        $campeonato = Campeonato::create(['id_externo' => 2021, 'nome' => 'Premier League']);
 
         Http::fake([
             'https://football.example/v4/competitions/2021/matches?*' => Http::sequence()
@@ -39,14 +39,14 @@ class FootballApiTest extends TestCase
         Http::assertSentCount(2);
     }
 
-    public function test_team_search_reports_partial_coverage(): void
+    public function test_busca_de_times_indica_cobertura_parcial(): void
     {
         config(['football.base_url' => 'https://football.example/v4', 'football.token' => 'token-de-teste']);
 
         Http::fake([
             'https://football.example/v4/competitions' => Http::response(['competitions' => [
                 ['id' => 2021, 'name' => 'Premier League'],
-                ['id' => 2016, 'name' => 'Championship'],
+                ['id' => 2016, 'name' => 'Campeonato'],
             ]]),
             'https://football.example/v4/competitions/2021/teams' => Http::response(['teams' => [
                 ['id' => 57, 'name' => 'Arsenal FC'],
@@ -66,7 +66,7 @@ class FootballApiTest extends TestCase
         Http::assertSentCount(3);
     }
 
-    public function test_the_six_endpoints_return_data_from_the_provider(): void
+    public function test_as_seis_rotas_retornam_dados_do_provedor(): void
     {
         config(['football.base_url' => 'https://football.example/v4', 'football.token' => 'token-de-teste']);
         $this->travelTo(now('UTC')->setDate(2026, 12, 2)->setTime(12, 0));
@@ -93,8 +93,8 @@ class FootballApiTest extends TestCase
         $this->getJson('/api/championships')->assertOk()->assertJsonPath('data.0.nome', 'Premier League');
         $this->getJson('/api/teams/search?q=ars')->assertOk()->assertJsonPath('data.0.nome', 'Arsenal FC');
 
-        $campeonato_id = Championship::sole()->id;
-        $time_id = Team::where('id_externo', 57)->sole()->id;
+        $campeonato_id = Campeonato::sole()->id;
+        $time_id = Time::where('id_externo', 57)->sole()->id;
         foreach (["championships/$campeonato_id", "teams/$time_id"] as $escopo) {
             $this->getJson("/api/$escopo/fixtures")->assertOk()->assertJsonCount(1, 'data')
                 ->assertJsonPath('data.0.id_externo', 101);
@@ -105,11 +105,11 @@ class FootballApiTest extends TestCase
         Http::assertSentCount(4);
     }
 
-    public function test_matches_are_paginated_without_refetching_the_provider(): void
+    public function test_pagina_partidas_sem_consultar_o_provedor_de_novo(): void
     {
         config(['football.base_url' => 'https://football.example/v4', 'football.token' => 'token-de-teste']);
         $this->travelTo(now('UTC')->setDate(2026, 12, 2)->setTime(12, 0));
-        $campeonato = Championship::create(['id_externo' => 2021, 'nome' => 'Premier League']);
+        $campeonato = Campeonato::create(['id_externo' => 2021, 'nome' => 'Premier League']);
         $partidas = array_map(static fn (int $id) => [
             'id' => $id,
             'status' => 'TIMED',
@@ -137,17 +137,17 @@ class FootballApiTest extends TestCase
         Http::assertSentCount(1);
     }
 
-    public function test_favorites_use_the_normalized_list_name_without_duplicates(): void
+    public function test_favoritos_usam_nome_padronizado_sem_duplicatas(): void
     {
-        $campeonato = Championship::create(['id_externo' => 2021, 'nome' => 'Premier League']);
-        $mandante = Team::create(['id_externo' => 57, 'nome' => 'Arsenal FC']);
-        $visitante = Team::create(['id_externo' => 65, 'nome' => 'Manchester City FC']);
-        $partida = \App\FootballMatch::create([
+        $campeonato = Campeonato::create(['id_externo' => 2021, 'nome' => 'Premier League']);
+        $mandante = Time::create(['id_externo' => 57, 'nome' => 'Arsenal FC']);
+        $visitante = Time::create(['id_externo' => 65, 'nome' => 'Manchester City FC']);
+        $partida = \App\Partida::create([
             'id_externo' => 101,
             'campeonato_id' => $campeonato->id,
             'time_mandante_id' => $mandante->id,
             'time_visitante_id' => $visitante->id,
-            'situacao' => \App\FootballMatch::STATUS_SCHEDULED,
+            'situacao' => \App\Partida::STATUS_SCHEDULED,
         ]);
 
         $caminho = "/api/favoritos/{$partida->id}";
@@ -164,7 +164,7 @@ class FootballApiTest extends TestCase
         $this->assertDatabaseCount('favoritos', 0);
     }
 
-    public function test_api_errors_are_returned_as_json(): void
+    public function test_retorna_erros_da_api_em_json(): void
     {
         config(['football.base_url' => 'https://football.example/v4', 'football.token' => 'token-de-teste']);
         Http::fake(['https://football.example/v4/competitions' => Http::response([], 500)]);

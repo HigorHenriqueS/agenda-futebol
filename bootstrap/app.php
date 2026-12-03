@@ -1,6 +1,6 @@
 <?php
 
-use App\Exceptions\FootballDataException;
+use App\Exceptions\DadosFutebolException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -18,7 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $excecoes): void {
         $excecoes->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*') || $request->expectsJson());
-        $excecoes->render(function (FootballDataException $excecao, Request $request) {
+        $excecoes->render(function (DadosFutebolException $excecao, Request $request) {
             if ($request->is('api/*')) {
                 return response()->json(['message' => 'Dados de futebol temporariamente indisponíveis.'], 503);
             }

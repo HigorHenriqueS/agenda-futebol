@@ -1,6 +1,6 @@
 <template>
     <dialog ref="dialogo" class="dialogo-favoritos border-0 rounded-3 p-0 shadow"
-        aria-labelledby="titulo-favoritos" @close="aoFechar" @cancel="bloquearFechamento">
+        aria-labelledby="titulo-favoritos" @cancel="bloquearFechamento">
         <div class="p-4">
             <div class="d-flex align-items-center justify-content-between gap-3 mb-3">
                 <h2 id="titulo-favoritos" class="h5 mb-0">{{ partida ? 'Favoritar partida' : 'Favoritos' }}</h2>
@@ -11,8 +11,8 @@
             <form class="mb-3" @submit.prevent="enviar">
                 <label class="form-label" for="nome-favoritos">Nome ou apelido da lista</label>
                 <div class="input-group">
-                    <input id="nome-favoritos" ref="campoNome" :value="nome" class="form-control"
-                        type="text" maxlength="80" required autocomplete="off" :disabled="ocupado"
+                    <input id="nome-favoritos" :value="nome" class="form-control"
+                        type="text" maxlength="80" required autofocus autocomplete="off" :disabled="ocupado"
                         @input="digitarNome">
                     <button type="submit" class="btn btn-success" :disabled="ocupado || !nome.trim()">
                         {{ partida ? 'Salvar' : 'Consultar' }}
@@ -60,32 +60,29 @@ export default {
             consultado: false,
             ocupado: false,
             erro: '',
-            acionador: null,
         }
     },
     methods: {
         abrir(partida = null) {
-            this.acionador = document.activeElement
             this.partida = partida
             this.nome = this.nomeDaLista
             this.consultado = false
             this.erro = ''
             this.$refs.dialogo.showModal()
-            this.$refs.campoNome.focus()
-        },
-        aoFechar() {
-            this.acionador?.focus()
         },
         bloquearFechamento(evento) {
             if (this.ocupado) evento.preventDefault()
         },
         digitarNome(evento) {
             const campo = evento.target
-            const inicio = campo.value.slice(0, campo.selectionStart).toLocaleUpperCase('pt-BR').length
-            const fim = campo.value.slice(0, campo.selectionEnd).toLocaleUpperCase('pt-BR').length
-            this.nome = campo.value.toLocaleUpperCase('pt-BR')
-            campo.value = this.nome
-            campo.setSelectionRange(inicio, fim)
+            const texto = campo.value
+            this.nome = texto.toLocaleUpperCase('pt-BR')
+
+            if (texto !== this.nome) {
+                const cursor = texto.slice(0, campo.selectionEnd).toLocaleUpperCase('pt-BR').length
+                campo.value = this.nome
+                campo.setSelectionRange(cursor, cursor)
+            }
             this.consultado = false
             this.erro = ''
         },

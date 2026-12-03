@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Exceptions\FootballDataException;
+use App\Exceptions\DadosFutebolException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
@@ -39,7 +39,7 @@ class ApiFutebolService
         $token = config('football.token');
 
         if (!is_string($token) || trim($token) === '') {
-            throw new FootballDataException('Token da API de futebol ausente.');
+            throw new DadosFutebolException('Token da API de futebol ausente.');
         }
 
         $cliente = Http::baseUrl(config('football.base_url'))
@@ -56,27 +56,27 @@ class ApiFutebolService
         try {
             $resposta = $cliente->get($caminho, $parametros);
         } catch (ConnectionException) {
-            throw new FootballDataException('Falha de conexão com a API de futebol.');
+            throw new DadosFutebolException('Falha de conexão com a API de futebol.');
         }
 
         if ($resposta->status() === 429) {
-            throw new FootballDataException('Limite de requisições da API de futebol atingido.', 429);
+            throw new DadosFutebolException('Limite de requisições da API de futebol atingido.', 429);
         }
 
         if (!$resposta->successful()) {
-            throw new FootballDataException('A API de futebol retornou um erro.', $resposta->status());
+            throw new DadosFutebolException('A API de futebol retornou um erro.', $resposta->status());
         }
 
         $corpo = $resposta->object();
         $itens = $corpo->{$chave_da_lista} ?? null;
 
         if (!is_array($itens)) {
-            throw new FootballDataException('A API de futebol retornou uma resposta inválida.');
+            throw new DadosFutebolException('A API de futebol retornou uma resposta inválida.');
         }
 
         foreach ($itens as $item) {
             if (!is_object($item)) {
-                throw new FootballDataException('A API de futebol retornou uma resposta inválida.');
+                throw new DadosFutebolException('A API de futebol retornou uma resposta inválida.');
             }
         }
 

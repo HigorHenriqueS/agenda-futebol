@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-class Team extends Model
+class Time extends Model
 {
     protected $table = 'times';
 
@@ -32,11 +32,11 @@ class Team extends Model
 
     public function partidasComoMandante(): HasMany
     {
-        return $this->hasMany(FootballMatch::class, 'time_mandante_id');
+        return $this->hasMany(Partida::class, 'time_mandante_id');
     }
 
     public function partidasComoVisitante(): HasMany
     {
-        return $this->hasMany(FootballMatch::class, 'time_visitante_id');
+        return $this->hasMany(Partida::class, 'time_visitante_id');
     }
 }

@@ -5,7 +5,7 @@ namespace App;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-class Championship extends Model
+class Campeonato extends Model
 {
     protected $table = 'campeonatos';
 
@@ -15,6 +15,6 @@ class Championship extends Model
 
     public function partidas(): HasMany
     {
-        return $this->hasMany(FootballMatch::class, 'campeonato_id');
+        return $this->hasMany(Partida::class, 'campeonato_id');
     }
 }

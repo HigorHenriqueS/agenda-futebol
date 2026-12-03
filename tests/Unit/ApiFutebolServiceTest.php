@@ -22,7 +22,7 @@ class ApiFutebolServiceTest extends TestCase
     }
 
     #[DataProvider('queries')]
-    public function test_it_returns_the_expected_list(string $metodo, array $argumentos, string $caminho, string $chave, string $parametros = ''): void
+    public function test_retorna_a_lista_esperada(string $metodo, array $argumentos, string $caminho, string $chave, string $parametros = ''): void
     {
         $url = 'https://football.example/v4/'.$caminho;
         $itens = [['id' => 123]];
@@ -49,7 +49,7 @@ class ApiFutebolServiceTest extends TestCase
         ];
     }
 
-    public function test_it_accepts_an_empty_list(): void
+    public function test_aceita_uma_lista_vazia(): void
     {
         Http::fake(['https://football.example/v4/competitions' => Http::response(['competitions' => []])]);
 
@@ -57,7 +57,7 @@ class ApiFutebolServiceTest extends TestCase
     }
 
     #[DataProvider('invalidResponses')]
-    public function test_it_rejects_invalid_responses(string $corpo): void
+    public function test_rejeita_respostas_invalidas(string $corpo): void
     {
         Http::fake(['https://football.example/v4/competitions' => Http::response($corpo)]);
 
@@ -77,7 +77,7 @@ class ApiFutebolServiceTest extends TestCase
     }
 
     #[DataProvider('httpErrors')]
-    public function test_it_handles_http_errors(int $situacao, string $mensagem): void
+    public function test_trata_erros_http(int $situacao, string $mensagem): void
     {
         Http::fake(['https://football.example/v4/competitions' => Http::response([], $situacao)]);
 
@@ -97,7 +97,7 @@ class ApiFutebolServiceTest extends TestCase
         ];
     }
 
-    public function test_it_handles_connection_failure(): void
+    public function test_trata_falha_de_conexao(): void
     {
         Http::fake(['https://football.example/v4/competitions' => Http::failedConnection()]);
 
@@ -107,7 +107,7 @@ class ApiFutebolServiceTest extends TestCase
         (new ApiFutebolService)->getCampeonatos();
     }
 
-    public function test_it_requires_a_token_before_sending_a_request(): void
+    public function test_exige_token_antes_de_enviar_requisicao(): void
     {
         config(['football.token' => '']);
         Http::fake(['https://football.example/v4/competitions' => Http::response([])]);

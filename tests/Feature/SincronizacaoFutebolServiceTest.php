@@ -2,11 +2,11 @@
 
 namespace Tests\Feature;
 
-use App\Championship;
-use App\Exceptions\FootballDataException;
-use App\FootballMatch;
+use App\Campeonato;
+use App\Exceptions\DadosFutebolException;
+use App\Partida;
 use App\Services\SincronizacaoFutebolService;
-use App\Team;
+use App\Time;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -16,12 +16,12 @@ class SincronizacaoFutebolServiceTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_empty_matches_are_reused_and_refreshed_after_fifteen_minutes(): void
+    public function test_reutiliza_lista_vazia_e_atualiza_apos_quinze_minutos(): void
     {
         config(['football.base_url' => 'https://football.example/v4', 'football.token' => 'token-de-teste']);
         $this->freezeSecond();
 
-        $time = Team::create(['id_externo' => 57, 'nome' => 'Arsenal FC']);
+        $time = Time::create(['id_externo' => 57, 'nome' => 'Arsenal FC']);
         Http::fake([
             'https://football.example/v4/teams/57/matches?*' => Http::sequence()
                 ->push(['matches' => []])
@@ -45,7 +45,7 @@ class SincronizacaoFutebolServiceTest extends TestCase
         Http::assertSentCount(2);
     }
 
-    public function test_failure_without_a_valid_snapshot_signals_unavailability(): void
+    public function test_indica_indisponibilidade_quando_a_consulta_falha_sem_cache_valido(): void
     {
         config(['football.base_url' => 'https://football.example/v4', 'football.token' => 'token-de-teste']);
         Http::fake(['https://football.example/v4/competitions' => Http::response([], 503)]);
@@ -54,18 +54,18 @@ class SincronizacaoFutebolServiceTest extends TestCase
         try {
             $servico->sincronizarCampeonatos();
             $this->fail('Esperava uma falha de disponibilidade.');
-        } catch (FootballDataException $excecao) {
+        } catch (DadosFutebolException $excecao) {
             $this->assertSame(503, $excecao->getCode());
         }
 
-        $this->assertSame(0, Championship::count());
+        $this->assertSame(0, Campeonato::count());
         Http::assertSentCount(1);
-        $this->expectException(FootballDataException::class);
+        $this->expectException(DadosFutebolException::class);
         $this->expectExceptionMessage('Dados de futebol temporariamente indisponíveis.');
         $servico->sincronizarCampeonatos();
     }
 
-    public function test_catalog_reuses_the_last_valid_snapshot_after_expiration(): void
+    public function test_reutiliza_o_ultimo_catalogo_valido_apos_expirar(): void
     {
         config(['football.base_url' => 'https://football.example/v4', 'football.token' => 'token-de-teste']);
         Http::fake([
@@ -77,7 +77,7 @@ class SincronizacaoFutebolServiceTest extends TestCase
         $servico = app(SincronizacaoFutebolService::class);
         $primeira_resposta = $servico->sincronizarCampeonatos();
         $this->assertFalse($primeira_resposta['stale']);
-        $this->assertSame([Championship::sole()->id], $primeira_resposta['ids']);
+        $this->assertSame([Campeonato::sole()->id], $primeira_resposta['ids']);
         $this->assertSame($primeira_resposta, $servico->sincronizarCampeonatos());
         Http::assertSentCount(1);
 
@@ -90,7 +90,7 @@ class SincronizacaoFutebolServiceTest extends TestCase
         Http::assertSentCount(2);
     }
 
-    public function test_sync_updates_the_same_match_without_duplicates(): void
+    public function test_sincronizacao_atualiza_a_partida_sem_duplicar(): void
     {
         config(['football.base_url' => 'https://football.example/v4', 'football.token' => 'token-de-teste']);
 
@@ -123,30 +123,30 @@ class SincronizacaoFutebolServiceTest extends TestCase
 
         $servico = app(SincronizacaoFutebolService::class);
         $servico->sincronizarCampeonatos();
-        $campeonato = Championship::sole();
+        $campeonato = Campeonato::sole();
         $servico->sincronizarTimes($campeonato);
         $servico->sincronizarPartidasDoCampeonato($campeonato, '2026-12-01', '2026-12-10');
 
-        $partida_salva = FootballMatch::sole();
-        $this->assertSame(FootballMatch::STATUS_SCHEDULED, $partida_salva->situacao);
+        $partida_salva = Partida::sole();
+        $this->assertSame(Partida::STATUS_SCHEDULED, $partida_salva->situacao);
         $this->assertNull($partida_salva->placar_visitante);
 
         $servico->sincronizarPartidasDoTime($partida_salva->mandante, '2026-12-01', '2026-12-10');
 
-        $partida_atualizada = FootballMatch::sole();
+        $partida_atualizada = Partida::sole();
         $this->assertSame($partida_salva->id, $partida_atualizada->id);
-        $this->assertSame(FootballMatch::STATUS_FINISHED, $partida_atualizada->situacao);
+        $this->assertSame(Partida::STATUS_FINISHED, $partida_atualizada->situacao);
         $this->assertSame('2026-12-05 17:00:00', $partida_atualizada->data_hora->toDateTimeString());
         $this->assertSame(2, $partida_atualizada->placar_mandante);
         $this->assertSame(0, $partida_atualizada->placar_visitante);
         $this->assertSame('Emirates Stadium', $partida_atualizada->estadio);
         $this->assertSame('Arsenal', $partida_atualizada->mandante->nome_abreviado);
         $this->assertSame('PL', $partida_atualizada->campeonato->codigo);
-        $this->assertSame(2, Team::count());
-        $this->assertSame(1, Championship::count());
+        $this->assertSame(2, Time::count());
+        $this->assertSame(1, Campeonato::count());
     }
 
-    public function test_sync_rolls_back_the_batch_if_a_record_is_invalid(): void
+    public function test_sincronizacao_desfaz_o_lote_quando_um_registro_e_invalido(): void
     {
         config(['football.base_url' => 'https://football.example/v4', 'football.token' => 'token-de-teste']);
         Http::fake([
@@ -162,6 +162,6 @@ class SincronizacaoFutebolServiceTest extends TestCase
             $this->assertSame('Registro da API de futebol sem identificador válido.', $excecao->getMessage());
         }
 
-        $this->assertSame(0, Championship::count());
+        $this->assertSame(0, Campeonato::count());
     }
 }

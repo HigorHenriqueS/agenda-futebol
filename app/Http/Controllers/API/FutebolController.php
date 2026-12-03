@@ -7,7 +7,7 @@ use App\Services\SincronizacaoFutebolService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 
-abstract class FootballController extends Controller
+abstract class FutebolController extends Controller
 {
     public function __construct(protected SincronizacaoFutebolService $sincronizacao)
     {

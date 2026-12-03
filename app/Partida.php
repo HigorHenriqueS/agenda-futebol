@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class FootballMatch extends Model
+class Partida extends Model
 {
     public const STATUS_SCHEDULED = 'scheduled';
     public const STATUS_UNCONFIRMED = 'unconfirmed';
@@ -62,16 +62,16 @@ class FootballMatch extends Model
 
     public function campeonato(): BelongsTo
     {
-        return $this->belongsTo(Championship::class, 'campeonato_id');
+        return $this->belongsTo(Campeonato::class, 'campeonato_id');
     }
 
     public function mandante(): BelongsTo
     {
-        return $this->belongsTo(Team::class, 'time_mandante_id');
+        return $this->belongsTo(Time::class, 'time_mandante_id');
     }
 
     public function visitante(): BelongsTo
     {
-        return $this->belongsTo(Team::class, 'time_visitante_id');
+        return $this->belongsTo(Time::class, 'time_visitante_id');
     }
 }

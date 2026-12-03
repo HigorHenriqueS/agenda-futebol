@@ -4,6 +4,6 @@ namespace App\Exceptions;
 
 use RuntimeException;
 
-class FootballDataException extends RuntimeException
+class DadosFutebolException extends RuntimeException
 {
 }

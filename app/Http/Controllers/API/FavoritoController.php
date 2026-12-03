@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\API;
 
-use App\FootballMatch;
+use App\Partida;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,7 +14,7 @@ class FavoritoController extends Controller
     public function listar(Request $request): JsonResponse
     {
         $nome = $this->validarNome($request);
-        $partidas = FootballMatch::query()
+        $partidas = Partida::query()
             ->join('favoritos', 'favoritos.partida_id', '=', 'partidas.id')
             ->where('favoritos.nome', $nome)
             ->with(['campeonato', 'mandante', 'visitante'])
@@ -25,7 +25,7 @@ class FavoritoController extends Controller
         return response()->json(['data' => $partidas]);
     }
 
-    public function salvar(Request $request, FootballMatch $partida): Response
+    public function salvar(Request $request, Partida $partida): Response
     {
         DB::table('favoritos')->insertOrIgnore([
             'nome' => $this->validarNome($request),
@@ -36,7 +36,7 @@ class FavoritoController extends Controller
         return response()->noContent();
     }
 
-    public function remover(Request $request, FootballMatch $partida): Response
+    public function remover(Request $request, Partida $partida): Response
     {
         DB::table('favoritos')->where('nome', $this->validarNome($request))
             ->where('partida_id', $partida->id)->delete();

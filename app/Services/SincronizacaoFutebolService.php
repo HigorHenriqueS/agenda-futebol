@@ -2,10 +2,10 @@
 
 namespace App\Services;
 
-use App\Championship;
-use App\Exceptions\FootballDataException;
-use App\FootballMatch;
-use App\Team;
+use App\Campeonato;
+use App\Exceptions\DadosFutebolException;
+use App\Partida;
+use App\Time;
 use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -19,7 +19,7 @@ class SincronizacaoFutebolService
 
     public function sincronizarCampeonatos(): array
     {
-        return $this->ConsultarComCache('championships', config('football.catalog_ttl'), function () {
+        return $this->consultarComCache('championships', config('football.catalog_ttl'), function () {
             $campeonatos = $this->api->getCampeonatos();
 
             return DB::transaction(function () use ($campeonatos) {
@@ -34,9 +34,9 @@ class SincronizacaoFutebolService
         });
     }
 
-    public function sincronizarTimes(Championship $campeonato): array
+    public function sincronizarTimes(Campeonato $campeonato): array
     {
-        return $this->ConsultarComCache("championship:{$campeonato->id_externo}:teams", config('football.catalog_ttl'), function () use ($campeonato) {
+        return $this->consultarComCache("championship:{$campeonato->id_externo}:teams", config('football.catalog_ttl'), function () use ($campeonato) {
             $times = $this->api->getTimes($campeonato->id_externo);
 
             return DB::transaction(function () use ($times) {
@@ -60,10 +60,10 @@ class SincronizacaoFutebolService
         $desatualizado = $catalogo['stale'];
         $ultima_sincronizacao = $catalogo['last_synced_at'];
 
-        foreach (Championship::whereKey($catalogo['ids'])->orderBy('id')->get() as $campeonato) {
+        foreach (Campeonato::whereKey($catalogo['ids'])->orderBy('id')->get() as $campeonato) {
             try {
                 $dados_em_cache = $this->sincronizarTimes($campeonato);
-            } catch (FootballDataException) {
+            } catch (DadosFutebolException) {
                 $parcial = true;
                 continue;
             }
@@ -75,7 +75,7 @@ class SincronizacaoFutebolService
         }
 
         if ($parcial && $catalogos_disponiveis === 0) {
-            throw new FootballDataException('Catálogo de times indisponível.');
+            throw new DadosFutebolException('Catálogo de times indisponível.');
         }
 
         return [
@@ -86,25 +86,25 @@ class SincronizacaoFutebolService
         ];
     }
 
-    public function sincronizarPartidasDoCampeonato(Championship $campeonato, string $data_inicial, string $data_final): array
+    public function sincronizarPartidasDoCampeonato(Campeonato $campeonato, string $data_inicial, string $data_final): array
     {
-        return $this->ConsultarComCache("championship:{$campeonato->id_externo}:matches", config('football.matches_ttl'), function () use ($campeonato, $data_inicial, $data_final) {
+        return $this->consultarComCache("championship:{$campeonato->id_externo}:matches", config('football.matches_ttl'), function () use ($campeonato, $data_inicial, $data_final) {
             $partidas = $this->api->getPartidasDoCampeonato($campeonato->id_externo, $data_inicial, $data_final);
 
             return $this->salvarPartidas($partidas, $campeonato);
         }, [$data_inicial, $data_final]);
     }
 
-    public function sincronizarPartidasDoTime(Team $time, string $data_inicial, string $data_final): array
+    public function sincronizarPartidasDoTime(Time $time, string $data_inicial, string $data_final): array
     {
-        return $this->ConsultarComCache("team:{$time->id_externo}:matches", config('football.matches_ttl'), function () use ($time, $data_inicial, $data_final) {
+        return $this->consultarComCache("team:{$time->id_externo}:matches", config('football.matches_ttl'), function () use ($time, $data_inicial, $data_final) {
             $partidas = $this->api->getPartidasDoTime($time->id_externo, $data_inicial, $data_final);
 
             return $this->salvarPartidas($partidas);
         }, [$data_inicial, $data_final]);
     }
 
-    private function ConsultarComCache(string $escopo, int $validade_em_segundos, callable $sincronizar, ?array $periodo = null): array
+    private function consultarComCache(string $escopo, int $validade_em_segundos, callable $sincronizar, ?array $periodo = null): array
     {
         $chave = "football:{$escopo}";
         $dados_em_cache = Cache::get($chave);
@@ -115,43 +115,50 @@ class SincronizacaoFutebolService
 
         $bloqueio = Cache::lock("{$chave}:lock", config('football.timeout') + 30);
 
-        if ($bloqueio->get()) {
-            try {
-                $dados_em_cache = Cache::get($chave);
-
-                if ($this->cacheValido($dados_em_cache, $validade_em_segundos, $periodo)) {
-                    return $dados_em_cache + ['stale' => false];
-                }
-
-                if (!Cache::has("{$chave}:failed")) {
-                    try {
-                        $ids = $sincronizar();
-                    } catch (FootballDataException $excecao) {
-                        Cache::put("{$chave}:failed", true, 30);
-
-                        if ($dados_em_cache === null) {
-                            throw $excecao;
-                        }
-
-                        return $dados_em_cache + ['stale' => true];
-                    }
-
-                    $dados_em_cache = [
-                        'ids' => array_values(array_unique($ids)),
-                        'last_synced_at' => now('UTC')->toIso8601String(),
-                        'date_range' => $periodo,
-                    ];
-                    Cache::forever($chave, $dados_em_cache);
-
-                    return $dados_em_cache + ['stale' => false];
-                }
-            } finally {
-                $bloqueio->release();
-            }
+        if (!$bloqueio->get()) {
+            return $this->usarCacheDesatualizado($dados_em_cache);
         }
 
+        try {
+            $dados_em_cache = Cache::get($chave);
+
+            if ($this->cacheValido($dados_em_cache, $validade_em_segundos, $periodo)) {
+                return $dados_em_cache + ['stale' => false];
+            }
+
+            if (Cache::has("{$chave}:failed")) {
+                return $this->usarCacheDesatualizado($dados_em_cache);
+            }
+
+            try {
+                $ids = $sincronizar();
+            } catch (DadosFutebolException $excecao) {
+                Cache::put("{$chave}:failed", true, 30);
+
+                if ($dados_em_cache === null) {
+                    throw $excecao;
+                }
+
+                return $dados_em_cache + ['stale' => true];
+            }
+
+            $dados_em_cache = [
+                'ids' => array_values(array_unique($ids)),
+                'last_synced_at' => now('UTC')->toIso8601String(),
+                'date_range' => $periodo,
+            ];
+            Cache::forever($chave, $dados_em_cache);
+
+            return $dados_em_cache + ['stale' => false];
+        } finally {
+            $bloqueio->release();
+        }
+    }
+
+    private function usarCacheDesatualizado(?array $dados_em_cache): array
+    {
         if ($dados_em_cache === null) {
-            throw new FootballDataException('Dados de futebol temporariamente indisponíveis.');
+            throw new DadosFutebolException('Dados de futebol temporariamente indisponíveis.');
         }
 
         return $dados_em_cache + ['stale' => true];
@@ -164,7 +171,7 @@ class SincronizacaoFutebolService
             && Carbon::parse($dados_em_cache['last_synced_at'])->addSeconds($validade_em_segundos)->isAfter(now('UTC'));
     }
 
-    private function salvarCampeonato(mixed $campeonato): Championship
+    private function salvarCampeonato(mixed $campeonato): Campeonato
     {
         $id = $this->obterIdExterno($campeonato);
         $campos = array_filter([
@@ -174,10 +181,10 @@ class SincronizacaoFutebolService
         ], 'is_string');
         $campos['nome'] = $this->obterNome($campeonato);
 
-        return Championship::updateOrCreate(['id_externo' => $id], $campos);
+        return Campeonato::updateOrCreate(['id_externo' => $id], $campos);
     }
 
-    private function salvarTime(mixed $time): Team
+    private function salvarTime(mixed $time): Time
     {
         $id = $this->obterIdExterno($time);
         $campos = array_filter([
@@ -186,10 +193,10 @@ class SincronizacaoFutebolService
         ], 'is_string');
         $campos['nome'] = $this->obterNome($time);
 
-        return Team::updateOrCreate(['id_externo' => $id], $campos);
+        return Time::updateOrCreate(['id_externo' => $id], $campos);
     }
 
-    private function salvarPartidas(array $partidas, ?Championship $campeonato = null): array
+    private function salvarPartidas(array $partidas, ?Campeonato $campeonato = null): array
     {
         $sincronizado_em = now('UTC');
 
@@ -204,34 +211,34 @@ class SincronizacaoFutebolService
         });
     }
 
-    private function salvarPartida(array $partida, ?Championship $campeonato, Carbon $sincronizado_em): FootballMatch
+    private function salvarPartida(array $partida, ?Campeonato $campeonato, Carbon $sincronizado_em): Partida
     {
         $id = $this->obterIdExterno($partida);
         $situacao = match ($partida['status'] ?? null) {
-            'TIMED' => FootballMatch::STATUS_SCHEDULED,
-            'SCHEDULED' => FootballMatch::STATUS_UNCONFIRMED,
-            'IN_PLAY', 'PAUSED' => FootballMatch::STATUS_IN_PROGRESS,
-            'FINISHED' => FootballMatch::STATUS_FINISHED,
-            'POSTPONED' => FootballMatch::STATUS_POSTPONED,
-            'CANCELLED' => FootballMatch::STATUS_CANCELLED,
-            'SUSPENDED' => FootballMatch::STATUS_SUSPENDED,
-            default => FootballMatch::STATUS_UNKNOWN,
+            'TIMED' => Partida::STATUS_SCHEDULED,
+            'SCHEDULED' => Partida::STATUS_UNCONFIRMED,
+            'IN_PLAY', 'PAUSED' => Partida::STATUS_IN_PROGRESS,
+            'FINISHED' => Partida::STATUS_FINISHED,
+            'POSTPONED' => Partida::STATUS_POSTPONED,
+            'CANCELLED' => Partida::STATUS_CANCELLED,
+            'SUSPENDED' => Partida::STATUS_SUSPENDED,
+            default => Partida::STATUS_UNKNOWN,
         };
 
         $campeonato ??= $this->salvarCampeonato($partida['competition'] ?? []);
         $mandante = $this->salvarTime($partida['homeTeam'] ?? []);
         $visitante = $this->salvarTime($partida['awayTeam'] ?? []);
-        $placar = $situacao === FootballMatch::STATUS_FINISHED ? ($partida['score']['fullTime'] ?? []) : [];
+        $placar = $situacao === Partida::STATUS_FINISHED ? ($partida['score']['fullTime'] ?? []) : [];
         $data = $partida['utcDate'] ?? null;
 
         if ($data !== null && (!is_string($data) || !preg_match('/^\d{4}-\d{2}-\d{2}T/', $data))) {
-            throw new FootballDataException('Partida da API de futebol com data inválida.');
+            throw new DadosFutebolException('Partida da API de futebol com data inválida.');
         }
 
         try {
             $data_hora = $data === null ? null : Carbon::parse($data, 'UTC')->utc();
         } catch (InvalidFormatException) {
-            throw new FootballDataException('Partida da API de futebol com data inválida.');
+            throw new DadosFutebolException('Partida da API de futebol com data inválida.');
         }
 
         $campos = [
@@ -249,7 +256,7 @@ class SincronizacaoFutebolService
             $campos['estadio'] = $partida['venue'];
         }
 
-        return FootballMatch::updateOrCreate(['id_externo' => $id], $campos);
+        return Partida::updateOrCreate(['id_externo' => $id], $campos);
     }
 
     private function obterIdExterno(mixed $item): int
@@ -257,7 +264,7 @@ class SincronizacaoFutebolService
         $id = is_array($item) ? ($item['id'] ?? null) : null;
 
         if (!is_int($id) || $id < 1) {
-            throw new FootballDataException('Registro da API de futebol sem identificador válido.');
+            throw new DadosFutebolException('Registro da API de futebol sem identificador válido.');
         }
 
         return $id;
@@ -268,7 +275,7 @@ class SincronizacaoFutebolService
         $nome = $item['name'] ?? null;
 
         if (!is_string($nome) || trim($nome) === '') {
-            throw new FootballDataException('Registro da API de futebol sem nome válido.');
+            throw new DadosFutebolException('Registro da API de futebol sem nome válido.');
         }
 
         return $nome;
