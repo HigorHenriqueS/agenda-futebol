@@ -1,0 +1,32 @@
+@use 'bootstrap/dist/css/bootstrap.min.css';
+
+body {
+    background: #f1f6f2;
+    color: #162821;
+}
+
+.painel-agenda {
+    background: #fff;
+    border: 1px solid #d9e5dd;
+    border-radius: .75rem;
+    overflow: hidden;
+
+    table {
+        min-width: 42rem;
+    }
+
+    thead th {
+        background: #14372b;
+        color: #fff;
+        white-space: nowrap;
+    }
+
+    th,
+    td {
+        padding: .8rem 1rem;
+    }
+
+    tbody tr:last-child td {
+        border-bottom: 0;
+    }
+}
